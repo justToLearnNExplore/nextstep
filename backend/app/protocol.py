@@ -106,6 +106,9 @@ class StartTaskRequest(BaseModel):
     goal: str
     language: str = "en-IN"
     screen: Screen
+    # Where the phone is (ISO country code from its mobile network, e.g. "IN", "SG"); decides the
+    # apps (Blinkit/Uber in India, Grab in Singapore). Empty from older app versions = India.
+    country: str = ""
 
 
 class Param(BaseModel):

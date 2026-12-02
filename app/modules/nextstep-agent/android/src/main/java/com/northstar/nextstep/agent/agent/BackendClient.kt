@@ -13,7 +13,18 @@ import java.net.URLEncoder
  */
 class BackendClient(private val prefs: Prefs) {
 
-  fun post(path: String, body: JSONObject, timeoutMs: Int = 60_000): JSONObject {
+  /** The task request the worker is waiting on, so Stop can cut it off (see [cancelInFlight]). */
+  @Volatile private var inFlight: HttpURLConnection? = null
+
+  /**
+   * Stop must take effect at once: drops the task request the worker is blocked on (a slow AI
+   * answer can take up to 90 s). The worker then sees an IOException and unwinds quietly.
+   */
+  fun cancelInFlight() {
+    inFlight?.let { runCatching { it.disconnect() } }
+  }
+
+  fun post(path: String, body: JSONObject, timeoutMs: Int = 60_000, cancellable: Boolean = false): JSONObject {
     val conn = (URL(prefs.apiBaseUrl + path).openConnection() as HttpURLConnection).apply {
       requestMethod = "POST"
       connectTimeout = 10_000
@@ -25,6 +36,7 @@ class BackendClient(private val prefs: Prefs) {
       if (token != null) setRequestProperty("Authorization", "Bearer $token")
       else prefs.deviceId?.let { setRequestProperty("X-Device-Id", it) }
     }
+    if (cancellable) inFlight = conn
     try {
       conn.outputStream.use { it.write(body.toString().toByteArray()) }
       val code = conn.responseCode
@@ -33,6 +45,7 @@ class BackendClient(private val prefs: Prefs) {
       if (code !in 200..299) throw BackendError(code, text.take(300))
       return JSONObject(text)
     } finally {
+      if (cancellable && inFlight === conn) inFlight = null
       conn.disconnect()
     }
   }

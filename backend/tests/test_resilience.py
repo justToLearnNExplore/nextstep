@@ -88,3 +88,60 @@ def test_daily_quota_is_not_retried_but_other_models_are_tried(monkeypatch):
     with pytest.raises(AIUnavailable) as e:
         run(first_working(["a", "b"], call))
     assert e.value.kind == "quota" and calls == ["a", "b"]  # once each, no retries
+
+
+def test_overloaded_model_is_skipped_for_a_while(monkeypatch):
+    from app.resilience import reset_cooldowns
+
+    reset_cooldowns()
+    monkeypatch.setattr("app.resilience.asyncio.sleep", no_wait)
+    calls = []
+
+    async def call(model):
+        calls.append(model)
+        if model == "primary":
+            raise Busy()
+        return model
+
+    assert run(first_working(["primary", "backup"], call)) == ("backup", "backup")
+    assert calls == ["primary", "backup"]  # no second try on the overloaded model
+    calls.clear()
+    assert run(first_working(["primary", "backup"], call)) == ("backup", "backup")
+    assert calls == ["backup"]  # straight to the model that is answering
+    reset_cooldowns()
+
+
+def test_cooled_models_are_still_a_last_resort(monkeypatch):
+    from app.resilience import reset_cooldowns
+
+    reset_cooldowns()
+    monkeypatch.setattr("app.resilience.asyncio.sleep", no_wait)
+    state = {"down": True}
+
+    async def call(model):
+        if state["down"]:
+            raise Busy()
+        return model
+
+    with pytest.raises(Exception):
+        run(first_working(["a", "b"], call))
+    state["down"] = False  # both are cooling down, but Gemini recovered: still answered
+    assert run(first_working(["a", "b"], call)) == ("a", "a")
+    reset_cooldowns()
+
+
+def test_last_model_keeps_one_retry(monkeypatch):
+    from app.resilience import reset_cooldowns
+
+    reset_cooldowns()
+    monkeypatch.setattr("app.resilience.asyncio.sleep", no_wait)
+    calls = {"n": 0}
+
+    async def call(model):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise Busy()
+        return model
+
+    assert run(first_working(["only"], call)) == ("only", "only") and calls["n"] == 2
+    reset_cooldowns()

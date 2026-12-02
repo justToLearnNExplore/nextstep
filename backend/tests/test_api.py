@@ -7,7 +7,7 @@ SCREEN = {"package": "com.android.launcher", "width": 1000, "height": 2000, "nod
 
 
 def test_task_flow_requires_consent(monkeypatch):
-    async def fake_plan(goal, lang, screen, installed=None):
+    async def fake_plan(goal, lang, screen, installed=None, country=""):
         return TaskPlan(summary="Order milk?", steps=["Open Blinkit"], operator_goal=goal)
 
     async def fake_next(task, screen, hint=None):
@@ -51,7 +51,7 @@ def test_planner_schema_supports_medicine_flow():
 def test_ai_unavailable_becomes_503_with_code(monkeypatch):
     from app.resilience import AIUnavailable
 
-    async def no_quota(goal, lang, screen, installed=None):
+    async def no_quota(goal, lang, screen, installed=None, country=""):
         raise AIUnavailable("quota", 3600)
 
     monkeypatch.setattr(main, "plan_task", no_quota)
@@ -62,7 +62,7 @@ def test_ai_unavailable_becomes_503_with_code(monkeypatch):
 def test_slow_model_becomes_busy_not_a_hang(monkeypatch):
     import asyncio
 
-    async def slow(goal, lang, screen, installed=None):
+    async def slow(goal, lang, screen, installed=None, country=""):
         await asyncio.sleep(5)
 
     import dataclasses
@@ -87,7 +87,7 @@ def test_stt_endpoint(monkeypatch):
 def test_instruction_mid_task_reaches_the_operator(monkeypatch):
     seen = {}
 
-    async def fake_plan(goal, lang, screen, installed=None):
+    async def fake_plan(goal, lang, screen, installed=None, country=""):
         return TaskPlan(summary="s", steps=[], operator_goal=goal, skill_key="blinkit_order_item", params={"item": "milk"})
 
     async def fake_next(task, screen, hint=None):

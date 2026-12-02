@@ -37,7 +37,7 @@ grocery_agent = LlmAgent(
     description="Reads grocery list photos.",
     instruction=GROCERY_INSTRUCTION,
     output_schema=GroceryList,
-    generate_content_config=agent_config(),
+    generate_content_config=agent_config(thinking="low"),  # the user is waiting: answer fast
 )
 
 

@@ -86,3 +86,13 @@ def test_uber_cancel_taps_preapproved_by_plan_yes():
     # A cancellation fee always gets a question.
     c = classify("click", {"x": 500, "y": 475, "intent": "Tapping Cancel ride"}, _uber("Cancel ride", ["Cancellation fee ₹25"]), "en-IN", True, "uber_cancel_ride")
     assert c.gate == Gate.CONFIRM
+
+
+def test_grab_book_button_asks_first():
+    """Grab's final ride button is just "Book" (or "Book GrabCar"): it must ask, like Uber's Request."""
+    from app.guardian import IRREVERSIBLE
+
+    for label in ("Book", "Book GrabCar", "Book JustGrab", "Place Order"):
+        assert IRREVERSIBLE.search(label), label
+    for label in ("Booking history", "Facebook", "Transport", "Mart", "Where to?"):
+        assert not IRREVERSIBLE.search(label), label

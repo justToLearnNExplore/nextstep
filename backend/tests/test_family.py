@@ -44,7 +44,7 @@ def test_feed_requires_viewer_token(client):
 def test_task_confirmations_and_private_steps_reach_family(client, monkeypatch):
     viewer = link_family(client)
 
-    async def fake_plan(goal, lang, screen, installed=None):
+    async def fake_plan(goal, lang, screen, installed=None, country=""):
         return TaskPlan(summary="Order milk?", steps=[], operator_goal=goal)
 
     turns = iter([

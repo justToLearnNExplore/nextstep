@@ -32,7 +32,7 @@ explainer_agent = LlmAgent(
     description="Explains the current phone screen simply and suggests the safest action.",
     instruction=INSTRUCTION,
     output_schema=ScreenExplanation,
-    generate_content_config=agent_config(),
+    generate_content_config=agent_config(thinking="low"),  # the user is waiting: answer fast
 )
 
 

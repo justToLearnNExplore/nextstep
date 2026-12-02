@@ -256,7 +256,8 @@ async def next_actions(task: TaskRecord, screen: Screen, hint: str | None = None
     prompt = task_prompt(task, screen, hint)
     if max_actions > 3:
         prompt += f"\n\nThis turn you may return up to {max_actions} actions."
-    if not task.last_failed:
+    quick_tried = not task.last_failed
+    if quick_tried:
         try:
             steps = await _quick_steps(task, screen, prompt, send_image)
             if steps:
@@ -265,7 +266,9 @@ async def next_actions(task: TaskRecord, screen: Screen, hint: str | None = None
                 res.source = "ai"
                 return res
         except Exception as e:
-            if isinstance(e, AIUnavailable) and e.kind == "quota":
+            if isinstance(e, AIUnavailable):
+                # Every quick model is overloaded: Computer Use (slower) would only use up the
+                # step's time budget too, so say "busy" now.
                 raise
             log.warning("operator-quick failed (%s); using Computer Use", type(e).__name__)
     model_input = [
@@ -285,6 +288,19 @@ async def next_actions(task: TaskRecord, screen: Screen, hint: str | None = None
     models = [task.operator_model or settings.operator_model, *settings.operator_fallbacks]
     try:
         task.operator_model, interaction = await first_working(models, create, what="operator")
+    except AIUnavailable:
+        if quick_tried:
+            raise
+        # Computer Use is overloaded after a failed tap: the quick operator and its backup
+        # models take this step instead of leaving the user with "busy".
+        log.warning("operator: Computer Use unavailable; using the quick operator")
+        steps = await _quick_steps(task, screen, prompt, send_image)
+        if not steps:
+            raise
+        task.turns += 1
+        res = to_step_response(task, screen, steps)
+        res.source = "ai"
+        return res
     except Exception as e:
         if not safety_blocked(e):
             raise

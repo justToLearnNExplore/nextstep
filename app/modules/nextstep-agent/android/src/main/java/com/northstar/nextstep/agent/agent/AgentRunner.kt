@@ -3,9 +3,12 @@ package com.northstar.nextstep.agent.agent
 import android.content.Intent
 import android.net.Uri
 import android.provider.MediaStore
+import android.telephony.TelephonyManager
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.core.content.FileProvider
 import java.io.File
+import java.util.Locale
+import java.util.TimeZone
 import com.northstar.nextstep.agent.AgentBus
 import com.northstar.nextstep.agent.Prefs
 import com.northstar.nextstep.agent.exec.ActionExecutor
@@ -53,7 +56,9 @@ class AgentRunner(
   /** Set when the user tapped "Add or change something". */
   @Volatile private var changeRequested = false
 
-  val isRunning get() = taskId != null
+  /** True from the moment a task starts (also while it is still being planned). */
+  @Volatile private var active = false
+  val isRunning get() = active || taskId != null
 
   private fun t(key: String, fallback: String) = prefs.label(key, fallback)
   private val lang get() = prefs.language
@@ -63,13 +68,16 @@ class AgentRunner(
   fun startTask(goal: String) = worker.execute {
     if (isRunning) return@execute
     stopped.set(false)
+    active = true
     overlay.setBusy(true)
     try {
       // Show what we heard right away, so the wait for the plan never feels like nothing happened.
       overlay.showPanel(t("thinking", "Let me think about that…"), emptyList())
       val screen = overlay.whileHidden { reader.capture(withScreenshot = true) }
       val res = api.post("/v1/tasks", JSONObject()
-        .put("goal", goal).put("language", lang).put("screen", screen.toJson()), timeoutMs = SLOW_CALL_MS)
+        .put("goal", goal).put("language", lang).put("screen", screen.toJson()).put("country", country()),
+        timeoutMs = SLOW_CALL_MS, cancellable = true)
+      if (stopped.get()) return@execute  // stopped while planning: say nothing more
       val id = res.getString("task_id")
       taskId = id
       log("plan", res)
@@ -100,6 +108,7 @@ class AgentRunner(
           ask(summary, t("yesDoIt", "Yes, do it"), t("no", "No"), steps)  // didn't catch it: ask again
         }
       }
+      if (stopped.get()) return@execute
       api.post("/v1/tasks/$id/consent", JSONObject().put("approved", approved))
       if (!approved) { say(t("okCancelled", "Okay, I won't do it."), finalMessage = true); return@execute }
 
@@ -107,11 +116,30 @@ class AgentRunner(
     } catch (e: Exception) {
       Log.e(TAG, "task failed: $goal", e)
       log("error", JSONObject().put("message", e.message))
-      say(explain(e), finalMessage = true)
+      // After Stop, the cut-off request lands here: "Stopped" is already on screen, so stay quiet.
+      if (!stopped.get()) say(explain(e), finalMessage = true)
     } finally {
       taskId = null
+      active = false
       overlay.setBusy(false)
     }
+  }
+
+  /**
+   * Where the phone is, so the right apps are used (Blinkit and Uber in India, Grab in Singapore):
+   * the mobile network's country (abroad: the country you are in), then the time zone, which
+   * follows your location, then the SIM's country, then the phone's region setting.
+   */
+  private fun country(): String {
+    val tm = service.getSystemService(TelephonyManager::class.java)
+    val byZone = mapOf(
+      "Asia/Singapore" to "SG", "Asia/Kolkata" to "IN", "Asia/Calcutta" to "IN", "Asia/Kuala_Lumpur" to "MY",
+      "Asia/Jakarta" to "ID", "Asia/Bangkok" to "TH", "Asia/Ho_Chi_Minh" to "VN", "Asia/Manila" to "PH",
+    )[TimeZone.getDefault().id]
+    return listOf(
+      runCatching { tm?.networkCountryIso }.getOrNull(), byZone,
+      runCatching { tm?.simCountryIso }.getOrNull(), Locale.getDefault().country,
+    ).firstOrNull { !it.isNullOrBlank() }?.uppercase(Locale.ROOT).orEmpty()
   }
 
   /** Turns a failure into a calm sentence the user can act on (never "error 503"). */
@@ -134,11 +162,14 @@ class AgentRunner(
       // picture, and capturing + uploading it is the slowest part of a step on older phones.
       var screen = overlay.whileHidden { reader.capture(withScreenshot = false) }
       var res = api.post("/v1/tasks/$id/step", JSONObject()
-        .put("screen", screen.toJson()).put("results", results), timeoutMs = SLOW_CALL_MS)
+        .put("screen", screen.toJson()).put("results", results), timeoutMs = SLOW_CALL_MS, cancellable = true)
+      if (stopped.get()) return
       if (res.optBoolean("need_screenshot")) {
         screen = overlay.whileHidden { reader.capture(withScreenshot = true) }
         res = api.post("/v1/tasks/$id/step", JSONObject()
-          .put("screen", screen.toJson().put("screenshot_tried", true)).put("results", JSONArray()), timeoutMs = SLOW_CALL_MS)
+          .put("screen", screen.toJson().put("screenshot_tried", true)).put("results", JSONArray()),
+          timeoutMs = SLOW_CALL_MS, cancellable = true)
+        if (stopped.get()) return
       }
       log("step", res)
       res.optString("status_text").takeIf { it.isNotBlank() }?.let {
@@ -164,7 +195,7 @@ class AgentRunner(
         if (changeRequested) break
       }
     }
-    say(t("tooLong", "This is taking too long, so I stopped. Nothing was ordered or sent."), finalMessage = true)
+    if (!stopped.get()) say(t("tooLong", "This is taking too long, so I stopped. Nothing was ordered or sent."), finalMessage = true)
   }
 
   /** Server gate first, then the on-device SafetyGate may only raise it. */
@@ -212,8 +243,13 @@ class AgentRunner(
     stopped.set(true)
     pendingDecision?.complete(false)
     voice.stopSpeaking(); voice.cancelListening()
+    // Stop now, not when a slow answer finally arrives: cut off the request the task is waiting
+    // on and stop the working ring at once.
+    api.cancelInFlight()
+    overlay.setBusy(false)
     val id = taskId
-    worker.execute { runCatching { if (id != null) api.post("/v1/tasks/$id/stop", JSONObject()) } }
+    // On its own thread: the task's worker may still be unwinding from the cut-off request.
+    if (id != null) Thread { runCatching { api.post("/v1/tasks/$id/stop", JSONObject(), timeoutMs = 10_000) } }.start()
     overlay.showPanel(t("stopped", "Stopped. Nothing more will happen."),
       listOf(PanelButton(t("ok", "OK"), Style.PRIMARY) { overlay.hidePanel() }))
     voice.speak(t("stopped", "Stopped. Nothing more will happen."), lang)

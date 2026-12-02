@@ -75,7 +75,7 @@ def fresh(monkeypatch):
 
 
 def run_task(client, monkeypatch, item, other, ai):
-    async def plan(goal, lang, screen, installed=None):
+    async def plan(goal, lang, screen, installed=None, country=""):
         return TaskPlan(summary=f"Order {item}?", steps=[], operator_goal=goal, skill_key="blinkit_order_item", params={"item": item})
 
     monkeypatch.setattr(main, "plan_task", plan)

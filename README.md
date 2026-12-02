@@ -14,7 +14,7 @@
 
 > Tip: the videos are best watched at **0.75× speed**.
 
-Seniors, house help and millions of first-time smartphone users depend on someone else for simple phone tasks: *"Beta, yeh phone dekhna…"*. With NextStep they just **say what they need**, in English, Hindi or Kannada. NextStep plans the task with **Gemini**, then reads the screen and **taps, types and scrolls inside real apps** like Blinkit, Uber and WhatsApp. It asks before anything important, never touches passwords, OTPs or PINs, and learns routines so repeat tasks get faster.
+Seniors, house help and millions of first-time smartphone users depend on someone else for simple phone tasks: *"Beta, yeh phone dekhna…"*. With NextStep they just **say what they need**, in English, Hindi or Kannada. NextStep plans the task with **Gemini**, then reads the screen and **taps, types and scrolls inside real apps** like Blinkit, Uber, Grab and WhatsApp, picking the right app for where you are. It asks before anything important, never touches passwords, OTPs or PINs, and learns routines so repeat tasks get faster.
 
 ---
 
@@ -57,8 +57,9 @@ The backend is already live on Cloud Run, so there's nothing else to set up.
 | Feature | What it does |
 |---|---|
 | **Speak any task** | One sentence, in the user's language. Gemini plans it, the user approves once, NextStep does it in the real app. |
-| **Groceries from a photo** | Snap a handwritten list (Hindi or English). Gemini reads it, skips crossed-out items, and fills the Blinkit cart. Any old items in the cart are removed first, and payment is cash on delivery. |
-| **Book a ride** | Say the destination. NextStep opens Uber, picks the cheapest suitable ride, reads out the fare and books **only after your yes**. You can cancel later by voice. |
+| **Groceries from a photo** | Snap a handwritten list (Hindi or English). Gemini reads it, skips crossed-out items, and fills the cart: Blinkit in India (old cart items removed first, cash on delivery), GrabMart in Singapore. |
+| **Book a ride** | Say the destination. NextStep opens Uber in India or Grab in Singapore, picks the cheapest suitable ride, reads out the fare and books **only after your yes**. You can cancel later by voice. |
+| **Works where you are** | The phone sends its country (from the mobile network, then the time zone): Blinkit and Uber in India, Grab in Singapore and other Grab countries. Saying an app's name always wins. |
 | **Explain my screen** | A plain-language explanation of any screen, a warning if it's risky (for example a UPI PIN page), and one tap back to safety. |
 | **Scam shield** | Rules (lookalike domains, KYC, OTP and urgency patterns) plus an AI classifier. It warns the user, **never opens the link**, and offers only the verified official website. Runs on demand from the bubble, or automatically on new messages. |
 | **Medicine help** | A voice-guided camera ("move closer", "hold steady", "more light") for shaky hands, which turns green only when the label is readable (on-device ML Kit). Gemini reads out the name, what it's for and the expiry date. One tap sends the photo to your doctor or family on WhatsApp, after asking first. |
@@ -96,6 +97,8 @@ Every step picks the **cheapest source that works**:
 4. The **Gemini operator** handles everything else:
    - Fast path: plain Gemini function calling with the phone's own actions (`click`, `type`, `drag_and_drop`, `open_app`…), about 2 s per step.
    - Fallback: **Gemini Computer Use** (mobile environment) handles retries and hard screens.
+
+If a Gemini model is overloaded or slow, NextStep skips it for 5 minutes and uses a backup (Gemini 3 Flash Preview, then 3.5 Flash-Lite), so a busy model makes a step a little slower instead of failing. Stop on the phone cuts off the waiting request at once.
 
 Each step is a stateless call (goal, step history and current screen), so cost per step stays flat. The phone sends the element list first and attaches a screenshot only when the server asks for it.
 
@@ -153,7 +156,7 @@ Deliberately kept, so nothing breaks: addresses (needed to book rides and delive
 | Speech-to-text | ~1.75 s median |
 | Gemini calls, grocery order | 10–16 the first time → **1 check** on a learned repeat |
 | Input tokens per AI step | ~2.6k (text first, screenshot only when needed) |
-| Backend tests | 56 passing |
+| Automated tests | 60 backend + 12 on-phone privacy, all passing |
 
 Measured on Cloud Run (asia-south1) with Gemini 3.8 Flash and a moto g8 power lite (Android 10), October 2026.
 
@@ -200,7 +203,7 @@ backend/                          Python, Cloud Run
   app/agents/                     ADK agents: planner, explainer, scam_shield, medicine_reader, assistants
   app/stt.py                      Cloud Speech-to-Text
   app/family.py                   family timeline, invites, viewers
-  tests/                          56 tests
+  tests/                          60 tests
 dashboard/                        family view (Vite + TS): landing, join link, live timeline, demo
 infra/deploy-backend.sh           Cloud Run deploy
 infra/deploy-dashboard.sh         Firebase Hosting deploy

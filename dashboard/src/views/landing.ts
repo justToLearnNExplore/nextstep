@@ -20,7 +20,7 @@ function appSection() {
     h(
       'p',
       { class: 'lede' },
-      'Say what you need, in English, Hindi or Kannada. NextStep does it inside real apps like Blinkit, Uber and WhatsApp, and asks before anything important.',
+      'Say what you need, in English, Hindi or Kannada. NextStep does it inside real apps like Blinkit, Uber, Grab and WhatsApp, and asks before anything important.',
     ),
     h(
       'a',

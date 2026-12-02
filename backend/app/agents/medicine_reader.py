@@ -34,7 +34,7 @@ medicine_agent = LlmAgent(
     description="Reads medicine labels from photos and drafts a message to the doctor or family.",
     instruction=INSTRUCTION,
     output_schema=MedicineInfo,
-    generate_content_config=agent_config(),
+    generate_content_config=agent_config(thinking="low"),  # the user is waiting: answer fast
 )
 
 

@@ -141,7 +141,7 @@ def get_me(uid: str = Depends(senior)) -> ProfileResponse:
 
 @app.post("/v1/tasks", response_model=StartTaskResponse)
 async def start_task(req: StartTaskRequest, user: str = Depends(senior)) -> StartTaskResponse:
-    plan = await within(settings.agent_budget_s, plan_task(req.goal, req.language, req.screen))
+    plan = await within(settings.agent_budget_s, plan_task(req.goal, req.language, req.screen, country=req.country))
     task = TaskRecord(user_id=user, goal=req.goal, language=req.language, plan=plan)
     skill = agent_loop.attach_skill(store, task)
     task.add_log("plan", summary=plan.summary, steps=plan.steps, refused=plan.refused,

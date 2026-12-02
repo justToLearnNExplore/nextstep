@@ -9,7 +9,7 @@ from ..protocol import Screen, TaskPlan
 from .runtime import agent_config, image_part, run_structured
 
 INSTRUCTION = """
-You are the planner of NextStep, a phone assistant for older adults in India.
+You are the planner of NextStep, a phone assistant for older adults and first-time smartphone users.
 The user spoke a request. Produce a plan they can approve in one go.
 
 Rules:
@@ -26,7 +26,7 @@ Rules:
 - If the target app is not installed (see installed hints), the first step is opening its Play
   Store page; the user taps Install and signs in privately.
 - `operator_goal` is a precise English instruction for the phone-operating agent, including
-  quantities, item names, contact names and payment method (prefer cash on delivery). It should
+  quantities, item names, contact names and payment method (in India prefer cash on delivery). It should
   go all the way to the result, including the final tap (Place order, Request, Send): the phone
   itself asks the user before every irreversible tap, so never tell the operator to stop before it.
 - Short commands refer to what is on the current screen: "cancel" on an Uber trip means cancel
@@ -44,10 +44,25 @@ Rules:
   whatsapp_message_contact, phone_call_contact). Put the variable parts in `params` with short
   keys: item = just the product noun as shops title it ("milk", "curd", "bread"), quantity
   separately ("1 litre"); query; contact. This lets NextStep replay a learned routine instead of re-thinking.
+- Where the user is decides the apps (the user's country is given below). If the user names an
+  app, always use that app.
+  - India (IN), or country unknown: groceries on Blinkit, rides on Uber (rules below).
+  - Grab countries (SG Singapore, MY, ID, TH, VN, PH, KH, MM): Blinkit and Uber don't work there.
+    Use the Grab app (com.grabtaxi.passenger) for both, with no deep_link (the operator opens Grab):
+    * Groceries: skill_key=grab_mart_order_item, params item (+ quantity). operator_goal: open Grab,
+      tap Mart, search the item, add the right one (quantity as asked), open the cart / checkout,
+      keep the payment method already selected, then tap Place order; that tap's intent must state
+      the items and the total.
+    * Rides: skill_key=grab_book_ride, params destination. operator_goal: open Grab, tap Transport,
+      tap "Where to?", type the destination and pick the matching place, keep pickup as the current
+      location, choose the cheapest standard car (e.g. Standard / GrabCar / JustGrab) unless the user
+      asked for a type, then tap Book; its intent must state the option, fare and pickup time,
+      because the user's yes to that question books the ride.
+    * Amounts are in that country's currency (S$ in Singapore), never rupees.
 - Shortcut: if the task is a YouTube or Blinkit search, set `deep_link` to
   https://www.youtube.com/results?search_query=<url-encoded query> or
   https://blinkit.com/s/?q=<url-encoded item>. Otherwise leave it empty.
-- Rides: Uber only (com.ubercab). skill_key=uber_book_ride, params destination. deep_link =
+- Rides in India: Uber (com.ubercab). skill_key=uber_book_ride, params destination. deep_link =
   https://m.uber.com/ul/?action=setPickup&pickup=my_location&dropoff[formatted_address]=<url-encoded destination>.
   operator_goal: choose Auto if offered (else the cheapest option), then tap the Request/Confirm
   button; its intent must state the option, fare and pickup time, because the user's yes to that
@@ -60,7 +75,7 @@ Rules:
   tap the final "Yes, cancel"/"Cancel ride", and as soon as Uber shows the ride is cancelled (or
   the "Where to?" home), call task_complete. If a cancellation fee is shown, the final tap's
   intent must say the fee.
-- Known apps: Blinkit (com.grofers.customerapp), WhatsApp (com.whatsapp),
+- Known apps: Blinkit (com.grofers.customerapp), Uber (com.ubercab), Grab (com.grabtaxi.passenger), WhatsApp (com.whatsapp),
   YouTube (com.google.android.youtube), Phone dialer, Camera.
 """
 
@@ -75,9 +90,12 @@ planner_agent = LlmAgent(
 )
 
 
-async def plan_task(goal: str, lang_tag: str, screen: Screen, installed: dict[str, bool] | None = None) -> TaskPlan:
+async def plan_task(goal: str, lang_tag: str, screen: Screen, installed: dict[str, bool] | None = None,
+                    country: str = "") -> TaskPlan:
+    country = (country or "").strip().upper()[:2]
     text = (
         f"User language: {language(lang_tag).name} ({lang_tag}). {only_language(lang_tag)}\n"
+        f"User's country: {country or 'unknown (assume India)'}\n"
         f"User request: {goal}\n"
         f"Installed apps hint: {installed or 'unknown'}\n"
         f"Current screen:\n{screen.summary(60)}"

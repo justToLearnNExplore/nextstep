@@ -219,7 +219,7 @@ async def decide(store: Store, task: TaskRecord, screen: Screen) -> StepResponse
 
 
 # Screens where key buttons are icons without text (Uber's ⋮ trip menu): always send the picture.
-VISUAL_TASKS = {"uber_cancel_ride", "uber_book_ride"}
+VISUAL_TASKS = {"uber_cancel_ride", "uber_book_ride", "grab_book_ride"}
 
 
 def wants_screenshot(task: TaskRecord, screen: Screen) -> bool:

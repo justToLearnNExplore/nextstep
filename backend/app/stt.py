@@ -18,7 +18,7 @@ ALTERNATES: dict[str, list[str]] = {}
 
 # App and task words seniors say often; boosts recognition of brand names.
 
-_HINTS = ["Uber", "Phoenix", "Blinkit", "WhatsApp", "YouTube", "NextStep", "milk", "medicine", "bhajan", "doctor", "order"]
+_HINTS = ["Uber", "Grab", "Phoenix", "Blinkit", "WhatsApp", "YouTube", "NextStep", "milk", "medicine", "bhajan", "doctor", "order"]
 
 
 def client() -> speech.SpeechAsyncClient:
