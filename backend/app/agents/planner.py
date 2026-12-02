@@ -54,8 +54,10 @@ Rules:
       keep the payment method already selected, then tap Place order; that tap's intent must state
       the items and the total.
     * Rides: skill_key=grab_book_ride, params destination. operator_goal: open Grab, tap Transport,
-      tap "Where to?", type the destination and pick the matching place, keep pickup as the current
-      location, choose the cheapest standard car (e.g. Standard / GrabCar / JustGrab) unless the user
+      tap "Where to?", type the destination and pick the matching place. Pickup stays the current
+      location unless the user named a pickup place: then tap the pickup field (top, showing the
+      current location), type it, pick the matching suggestion, and if a map asks to confirm the
+      pickup point, tap Confirm / Choose this pickup before setting the destination. Choose the cheapest standard car (e.g. Standard / GrabCar / JustGrab) unless the user
       asked for a type, then tap Book; its intent must state the option, fare and pickup time,
       because the user's yes to that question books the ride.
     * Amounts are in that country's currency (S$ in Singapore), never rupees.

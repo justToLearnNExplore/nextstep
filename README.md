@@ -98,7 +98,7 @@ Every step picks the **cheapest source that works**:
    - Fast path: plain Gemini function calling with the phone's own actions (`click`, `type`, `drag_and_drop`, `open_app`…), about 2 s per step.
    - Fallback: **Gemini Computer Use** (mobile environment) handles retries and hard screens.
 
-If a Gemini model is overloaded or slow, NextStep skips it for 5 minutes and uses a backup (Gemini 3 Flash Preview, then 3.5 Flash-Lite), so a busy model makes a step a little slower instead of failing. Stop on the phone cuts off the waiting request at once.
+If a Gemini model is overloaded or slow, NextStep skips it for a short while and uses a backup (Gemini 3.8 Flash, then 3.5 Flash), so a busy model makes a step a little slower instead of failing. Stop on the phone cuts off the waiting request at once.
 
 Each step is a stateless call (goal, step history and current screen), so cost per step stays flat. The phone sends the element list first and attaches a screenshot only when the server asks for it.
 
@@ -139,7 +139,7 @@ Deliberately kept, so nothing breaks: addresses (needed to book rides and delive
 
 | Service | How NextStep uses it |
 |---|---|
-| **Gemini** (3.8 Flash; 3.5 Flash-Lite for quick checks) | Plans tasks, chooses each tap (function calling, with **Computer Use** as fallback), explains screens, reads medicine labels and grocery lists, checks scams, and summarises missed calls. Structured outputs via **Google ADK** agents. |
+| **Gemini** (3.6 Flash for planning and each tap, 3.8 Flash for Computer Use and as backup; 3.5 Flash-Lite for quick checks) | Plans tasks, chooses each tap (function calling, with **Computer Use** as fallback), explains screens, reads medicine labels and grocery lists, checks scams, and summarises missed calls. Structured outputs via **Google ADK** agents. |
 | **Cloud Run** (`asia-south1`, Mumbai) | FastAPI + Google ADK agent backend: planner, operator, Guardian, learned routines. Scales to zero when idle. |
 | **Firebase** | **Anonymous Auth** gives voice-named accounts with no login; **Hosting** serves the website ([nextstep-northstar.web.app](https://nextstep-northstar.web.app): app download, demos, family view), with `/api/**` routed to Cloud Run. |
 | **Firestore** | Tasks and action logs, learned routines, profiles and the family timeline. No screenshots, photos or message texts are stored. Locked to the backend (no client access). |

@@ -14,12 +14,12 @@ class Settings:
     operator_fallbacks: tuple[str, ...] = _list("NEXTSTEP_OPERATOR_FALLBACKS", "gemini-3.5-flash")
     # Routine steps use plain function calling with the same phone actions: ~2 s per step
     # instead of ~6.5 s through the Computer Use tool, which handles retries and hard screens.
-    quick_operator_model: str = os.getenv("NEXTSTEP_QUICK_OPERATOR_MODEL", "gemini-3.8-flash")
-    quick_operator_fallbacks: tuple[str, ...] = _list("NEXTSTEP_QUICK_OPERATOR_FALLBACKS", "gemini-3-flash-preview,gemini-3.5-flash-lite")
-    reasoning_model: str = os.getenv("NEXTSTEP_REASONING_MODEL", "gemini-3.8-flash")
-    reasoning_fallbacks: tuple[str, ...] = _list("NEXTSTEP_REASONING_FALLBACKS", "gemini-3-flash-preview,gemini-3.5-flash-lite")
+    quick_operator_model: str = os.getenv("NEXTSTEP_QUICK_OPERATOR_MODEL", "gemini-3.6-flash")  # ~2-3 s a step
+    quick_operator_fallbacks: tuple[str, ...] = _list("NEXTSTEP_QUICK_OPERATOR_FALLBACKS", "gemini-3.8-flash,gemini-3.5-flash")
+    reasoning_model: str = os.getenv("NEXTSTEP_REASONING_MODEL", "gemini-3.6-flash")
+    reasoning_fallbacks: tuple[str, ...] = _list("NEXTSTEP_REASONING_FALLBACKS", "gemini-3.8-flash,gemini-3.5-flash")
     fast_model: str = os.getenv("NEXTSTEP_FAST_MODEL", "gemini-3.5-flash-lite")
-    fast_fallbacks: tuple[str, ...] = _list("NEXTSTEP_FAST_FALLBACKS", "gemini-3-flash-preview")
+    fast_fallbacks: tuple[str, ...] = _list("NEXTSTEP_FAST_FALLBACKS", "gemini-3.5-flash")
     # Per-call timeouts (ms): fail fast and fall back instead of leaving a senior waiting.
     operator_timeout_ms: int = int(os.getenv("NEXTSTEP_OPERATOR_TIMEOUT_MS", "15000"))
     agent_timeout_ms: int = int(os.getenv("NEXTSTEP_AGENT_TIMEOUT_MS", "20000"))

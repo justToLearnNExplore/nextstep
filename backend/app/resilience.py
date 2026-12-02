@@ -68,7 +68,8 @@ async def retry(fn: Callable[[], Awaitable[T]], attempts: int = 2, base_delay: f
 # A model that just failed with overload (503), a gateway timeout (504) or our own timeout is
 # skipped for a while, so the next steps go straight to a model that is answering instead of
 # waiting ~20 s on one that is not. Gemini overload usually lasts minutes, not seconds.
-COOLDOWN_S = 300.0
+COOLDOWN_S = 90.0
+QUOTA_COOLDOWN_S = 3600.0  # a daily quota will not come back within minutes
 _cool_until: dict[str, float] = {}
 
 
@@ -105,6 +106,7 @@ async def first_working(models: list[str], call: Callable[[str], Awaitable[T]], 
             if quota_exhausted(e):
                 # Quotas are per model: another model may still have some left.
                 quota_hit = True
+                _cool_until[model] = time.monotonic() + QUOTA_COOLDOWN_S
                 log.warning("%s: %s quota exhausted, trying next model", what, model)
                 continue
             if not is_transient(e):
