@@ -54,7 +54,7 @@ def step_from_action(name: str, args: dict[str, Any], intent: str, screen: Scree
     """Turns an executed action into a coordinate-free recipe step."""
     if name not in REPLAYABLE:
         return None
-    step = SkillStep(name=name, package=screen.package, intent=templatize(intent, params))
+    step = SkillStep(name=name, package=screen.package, intent=templatize(without_amounts(intent), params))
     if name in ("click", "long_press"):
         node = target_node(screen, int(args.get("x", -1)), int(args.get("y", -1)))
         if node is None or not node.label():
@@ -126,6 +126,23 @@ def fill(text: str, params: dict[str, str]) -> str:
     return re.sub(r"\{(\w+)\}", lambda m: params.get(m.group(1), m.group(0)), text)
 
 
+# Prices, fares and totals change every time, so a recipe never keeps them: a replayed step must
+# not say last time's fare ("Booking Standard car for S$9.70" when today's is S$27).
+AMOUNT = re.compile(
+    r"(?:\s*\b(?:for|of|at|costs?|total(?:ling)?|fare)\b)?\s*"
+    r"(?:(?:S\$|US\$|\$|₹|\bRs\.?|\bINR|\bSGD)\s?\d[\d,]*(?:\.\d+)?|\b\d[\d,]*(?:\.\d+)?\s?(?:SGD|INR|rupees?|dollars?)\b)",
+    re.I,
+)
+
+
+def has_amount(text: str) -> bool:
+    return bool(AMOUNT.search(text or ""))
+
+
+def without_amounts(text: str) -> str:
+    return re.sub(r"\s{2,}", " ", AMOUNT.sub("", text or "")).strip(" ,")
+
+
 def generic_steps(steps: list[SkillStep], params: dict[str, str]) -> list[SkillStep]:
     """Drops steps tied to one particular order: typing a literal product name, or tapping a button
     that belongs to a product that isn't a parameter (else "order bread" would re-add last week's
@@ -139,6 +156,10 @@ def generic_steps(steps: list[SkillStep], params: dict[str, str]) -> list[SkillS
         if s.name == "type" and "{" not in s.text:
             continue
         if s.name in ("click", "long_press") and s.context and "{" not in s.context:
+            continue
+        # A tap that stood for a parameter but was saved under a fixed label (last ride's address
+        # for {destination}) would pick last time's place: the AI finds this one on the live screen.
+        if s.name in ("click", "long_press") and "{" in s.intent and "{" not in s.label + s.context:
             continue
         keep.append(s)
     # Only waits and back presses left: nothing worth replaying (it would "finish" doing nothing).

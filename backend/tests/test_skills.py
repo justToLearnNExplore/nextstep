@@ -111,14 +111,18 @@ def test_first_run_learns_then_repeat_runs_with_one_check_call(monkeypatch):
     assert skill.steps[1].text == "{item}"  # parameterised: works for any item
     assert skill.steps[2].label == "ADD" and "{item}" in skill.steps[2].context
 
-    # Repeat with a different item: replayed from the recipe; the AI is only asked once, at the
-    # end, to confirm on the live screen that the order really is done.
+    # Recipes never keep prices: the saved Place Order step has no "₹68" in it.
+    assert all("₹" not in s.intent for s in skill.steps)
+
+    # Repeat with a different item: replayed from the recipe. The AI is asked only for the Place
+    # Order step (so the question quotes today's total) and once at the end, to confirm on the
+    # live screen that the order really is done.
     ai2 = FakeGemini()
     start, gates, task = run_task(client, monkeypatch, "bread", "Milk", ai2)
     assert start["uses_saved_routine"]
-    assert ai2.calls == 1 and task.ai_calls == 1 and task.skill_steps == 4
+    assert ai2.calls == 2 and task.ai_calls == 2 and task.skill_steps == 3
     sources = [g[0] for g in gates]
-    assert sources == ["skill", "skill", "skill", "skill"]
+    assert sources == ["skill", "skill", "skill", "ai"]
     assert gates[1][3]["text"] == "bread"
     # Picked the ADD next to "Amul Taaza bread 1 L", not the first ADD on the list.
     assert gates[2][3]["y"] == 320
@@ -285,3 +289,43 @@ def test_cart_is_opened_by_rule_and_not_marked_empty_without_proof(task):
     # The shop closed (bad weather): nothing to clear, the AI just explains.
     track_cart(task, screen("Blinkit is temporarily closed in your area"))
     assert task.cart == "clear"
+
+
+def test_amounts_are_never_kept_or_replayed():
+    from app.skills import has_amount, without_amounts
+    assert without_amounts("Booking Standard car for S$9.70 with cash") == "Booking Standard car with cash"
+    assert without_amounts("Place order ₹68") == "Place order"
+    assert without_amounts("Total Rs. 1,240 to pay") == "to pay"
+    assert without_amounts("Fare 27 SGD") == ""
+    assert without_amounts("Selecting Terminal 1 / Jewel") == "Selecting Terminal 1 / Jewel"
+    assert has_amount("for S$27.30") and not has_amount("Opening Grab")
+
+
+def test_saved_ride_never_replays_last_fare_or_place():
+    """A Grab routine saved from an earlier ride (Changi, S$9.70) must not book from memory or
+    pick the old address: the AI does those on the live screen, so the yes quotes today's fare."""
+    from app.agent_loop import commits
+    from app.skills import SkillStep, generic_steps
+    steps = [
+        SkillStep(name="open_app", args={"app_name": "Grab"}, intent="Opening Grab"),
+        SkillStep(name="click", label="16.84km • 10 Bayfront Avenue, Singapore, 018956", intent="Selecting {destination} Hotel"),
+        SkillStep(name="click", label="Choose This Pickup", intent="Choosing pickup location"),
+        SkillStep(name="click", label="Book with cash transportBookButtonLabel", intent="Booking Standard car for S$9.70 with cash", announce=True),
+    ]
+    kept = generic_steps(steps, {"destination": "Changi Airport"})
+    assert [s.intent for s in kept] == ["Opening Grab", "Choosing pickup location", "Booking Standard car for S$9.70 with cash"]
+    assert [commits(s) for s in kept] == [False, False, True]
+    assert commits(SkillStep(name="click", label="Place Order", intent="Placing order"))
+    assert not commits(SkillStep(name="click", label="ADD", context="Amul {item}", intent="Adding {item}"))
+
+
+def test_book_with_cash_needs_a_yes():
+    from app.guardian import classify
+    s = Screen(package="com.grabtaxi.passenger", width=1000, height=2000, nodes=[
+        UiNode(i=0, text="Book with cash", b=[50, 1800, 950, 1950], click=True),
+        UiNode(i=1, text="Cash", b=[50, 1600, 450, 1680], click=True),
+    ])
+    book = classify("click", {"x": 500, "y": 937, "intent": "Booking Standard ride for S$27.30"}, s, "en", True, "grab_book_ride")
+    assert book.gate == Gate.CONFIRM and "S$27.30" in book.ask
+    cash = classify("click", {"x": 250, "y": 820, "intent": "Choosing cash"}, s, "en", True, "grab_book_ride")
+    assert cash.gate == Gate.AUTO

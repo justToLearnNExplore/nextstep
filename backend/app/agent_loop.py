@@ -14,13 +14,14 @@ import re
 from typing import Any
 
 from . import family
-from .guardian import ALLOWED_LINK_PREFIXES, classify
+from .guardian import ALLOWED_LINK_PREFIXES, IRREVERSIBLE, classify
 from .i18n import phrase
 from .operator import next_actions
 from .protocol import GatedAction, Screen, StepResponse
 from .rules import interruption_action, needs_screenshot
 from .skills import (
-    MIN_MATCH, Skill, SkillStep, fill, generic_steps, learn, multi_item, replay_action, similarity, step_from_action, target_node,
+    MIN_MATCH, Skill, SkillStep, fill, generic_steps, has_amount, learn, multi_item, replay_action, similarity, step_from_action,
+    target_node, without_amounts,
 )
 from .store import Store, TaskRecord
 
@@ -94,6 +95,14 @@ def absorb_results(task: TaskRecord, results: list[dict[str, Any]]) -> None:
         elif res.get("error") not in ("user_declined", "user_changed_plan"):
             task.history.append(f"(failed) {intent[:100]}")
             task.last_failed = True
+
+
+COMMIT_WORDS = re.compile(r"\b(booking|placing|paying|sending)\b", re.I)
+
+
+def commits(step: SkillStep) -> bool:
+    """A recipe step that books, orders, pays or sends. Never replayed from memory."""
+    return bool(IRREVERSIBLE.search(f"{step.label} {step.intent}") or COMMIT_WORDS.search(step.intent))
 
 
 def _gate(task: TaskRecord, screen: Screen, name: str, args: dict[str, Any], call_id: str) -> GatedAction:
@@ -190,16 +199,21 @@ async def decide(store: Store, task: TaskRecord, screen: Screen) -> StepResponse
             if idx >= len(skill.steps):
                 break
             step = skill.steps[idx]
+            if commits(step):
+                # Book / place order / send: the AI does this step from the live screen, so the
+                # yes/no question quotes today's fare or total, never the one saved last time.
+                break
             args = replay_action(step, screen, task.plan.param_map)
             if args is not None:
+                args["intent"] = without_amounts(str(args.get("intent", "")))  # older recipes kept prices
                 task.replay_index = idx + 1
                 task.skill_steps += 1
                 act = _gate(task, screen, step.name, args, f"skill-{n}")
-                act.announce = step.announce
+                act.announce = step.announce and not has_amount(step.intent)
                 _remember(task, screen, [act], learnable=True)
                 return StepResponse(actions=[act], status_text=act.intent, source="skill")
         nxt = skill.steps[task.replay_index]
-        hint = nxt.intent or (f"tap '{fill(nxt.label, task.plan.param_map)}'" if nxt.label else nxt.name)
+        hint = without_amounts(nxt.intent) or (f"tap '{fill(nxt.label, task.plan.param_map)}'" if nxt.label else nxt.name)
 
     # 4. Gemini (only when nothing cheaper applies).
     if wants_screenshot(task, screen):
