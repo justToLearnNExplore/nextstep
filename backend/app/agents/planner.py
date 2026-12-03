@@ -50,9 +50,11 @@ Rules:
   - Grab countries (SG Singapore, MY, ID, TH, VN, PH, KH, MM): Blinkit and Uber don't work there.
     Use the Grab app (com.grabtaxi.passenger) for both, with no deep_link (the operator opens Grab):
     * Groceries: skill_key=grab_mart_order_item, params item (+ quantity). operator_goal: open Grab,
-      tap Mart, search the item, add the right one (quantity as asked), open the cart / checkout,
-      keep the payment method already selected, then tap Place order; that tap's intent must state
-      the items and the total.
+      tap Mart, search the item, add the right one (quantity as asked), open the cart / checkout.
+      Payment: if Cash is offered, choose it and tap Place order (that tap's intent must state the
+      items and the total). Otherwise (no cash, or no payment method chosen, or no Place order
+      button), don't scroll looking for one: call hand_over_to_user saying the cart is ready and
+      asking the user to choose how to pay and place the order themselves.
     * Rides: skill_key=grab_book_ride, params destination. operator_goal: open Grab, tap Transport,
       tap "Where to?", type the destination and pick the matching place. Pickup stays the current
       location unless the user named a pickup place: then tap the pickup field (top, showing the

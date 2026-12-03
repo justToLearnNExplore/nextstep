@@ -21,6 +21,7 @@ from .agents.planner import plan_task
 from .agents.scam_shield import check_message, check_screen
 from .auth import current_user
 from .config import settings
+from .i18n import phrase
 from .resilience import AIUnavailable
 from .stt import transcribe
 from .protocol import (
@@ -175,7 +176,11 @@ async def step(task_id: str, req: StepRequest, user: str = Depends(senior)) -> S
     agent_loop.absorb_results(task, results)  # history + learning trace (reads pending)
     family.on_results(store, task, results)  # timeline: yes / no / private (consumes pending)
 
-    if task.turns + task.skill_steps + task.rule_steps >= settings.max_turns:
+    if task.user_said_no:
+        # The user said No to the booking / order / message itself: stop here, don't ask again.
+        task.status = "stopped"
+        res = StepResponse(done=True, message=phrase(task.language, "declined_stop"))
+    elif task.turns + task.skill_steps + task.rule_steps >= settings.max_turns:
         task.status = "failed"
         res = StepResponse(done=True, message="")
     else:
@@ -186,7 +191,8 @@ async def step(task_id: str, req: StepRequest, user: str = Depends(senior)) -> S
         if res.source == "skill":
             task.status = "done"  # the whole recipe ran
         success = task.status == "done"
-        agent_loop.finish(store, task, success)
+        if task.status != "stopped":  # a No is the user's choice, not the routine failing
+            agent_loop.finish(store, task, success)
         task.add_log("done", message=res.message, ai_calls=task.ai_calls, skill_steps=task.skill_steps,
                      rule_steps=task.rule_steps, input_tokens=task.input_tokens, output_tokens=task.output_tokens)
         family.on_finished(store, task, " ".join(x for x in (res.message, agent_loop.efficiency_note(task)) if x))

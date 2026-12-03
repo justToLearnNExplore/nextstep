@@ -351,3 +351,52 @@ def test_scrolling_a_long_checkout_is_not_a_loop():
     for part in range(MAX_SCROLLS):
         assert not guard_repeats(t2, scroll(), page(part)).done
     assert guard_repeats(t2, scroll(), page(99)).done  # scrolling forever: stop
+
+
+def test_no_to_a_booking_stops_the_task(monkeypatch):
+    """Saying No to "Booking Standard ride for S$21.70" ends the task; it is not asked again."""
+    client = TestClient(main.app)
+
+    async def plan(goal, lang, screen, installed=None, country=""):
+        return TaskPlan(summary="Book a ride?", steps=[], operator_goal=goal, skill_key="grab_book_ride", params={"destination": "MBS"})
+
+    calls = []
+
+    async def ai(task, screen, hint=None):
+        calls.append(1)
+        act = GatedAction(call_id=f"ai{len(calls)}", name="click", args={"x": 500, "y": 900},
+                          intent="Booking Standard ride for S$21.70", gate=Gate.CONFIRM)
+        return StepResponse(actions=[act], source="ai")
+
+    monkeypatch.setattr(main, "plan_task", plan)
+    monkeypatch.setattr(main.agent_loop, "next_actions", ai)
+    scr = {"package": "com.grabtaxi.passenger", "width": 1000, "height": 2000, "screenshot_tried": True,
+           "nodes": [{"i": 0, "text": "Book with cash", "b": [50, 1750, 950, 1850], "click": True}]}
+    tid = client.post("/v1/tasks", json={"goal": "book a ride", "screen": scr}, headers=SENIOR).json()["task_id"]
+    client.post(f"/v1/tasks/{tid}/consent", json={"approved": True}, headers=SENIOR)
+    first = client.post(f"/v1/tasks/{tid}/step", json={"screen": scr, "results": []}, headers=SENIOR).json()
+    a = first["actions"][0]
+    no = [{"call_id": a["call_id"], "name": a["name"], "result": {"ok": False, "error": "user_declined"}}]
+    after = client.post(f"/v1/tasks/{tid}/step", json={"screen": scr, "results": no}, headers=SENIOR).json()
+    assert after["done"] and not after["actions"] and "Nothing was booked" in after["message"]
+    assert len(calls) == 1 and main.store.get(tid).status == "stopped"
+
+
+def test_endless_scrolling_gets_a_nudge(monkeypatch):
+    from app import agent_loop
+    from app.store import TaskRecord
+
+    seen = []
+
+    async def ai(task, screen, hint=None):
+        seen.append(hint or "")
+        return StepResponse(actions=[GatedAction(call_id="c", name="drag_and_drop", args={}, intent="Scrolling", gate=Gate.AUTO)], source="ai")
+
+    monkeypatch.setattr(agent_loop, "next_actions", ai)
+    monkeypatch.setattr(agent_loop, "wants_screenshot", lambda t, s: False)
+    t = TaskRecord(goal="g", language="en-IN", plan=TaskPlan(summary="s", steps=[], operator_goal="g"), consented=True, status="running")
+    import asyncio
+    for part in range(4):
+        scr = Screen(package="com.grabtaxi.passenger", width=1000, height=2000, nodes=[UiNode(i=0, text=f"part {part}", b=[0, 0, 1000, 100])])
+        asyncio.run(agent_loop.decide(main.store, t, scr))
+    assert "stop scrolling" not in seen[2] and "stop scrolling" in seen[3]

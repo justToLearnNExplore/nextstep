@@ -93,7 +93,9 @@ def absorb_results(task: TaskRecord, results: list[dict[str, Any]]) -> None:
                 task.history[-1] = "The app is installed and open now"
             if sent.get("learn") and sent.get("step"):
                 task.trace.append(SkillStep.model_validate(sent["step"]))
-        elif res.get("error") not in ("user_declined", "user_changed_plan"):
+        elif res.get("error") == "user_declined":
+            task.user_said_no = True
+        elif res.get("error") != "user_changed_plan":
             task.history.append(f"(failed) {intent[:100]}")
             task.last_failed = True
 
@@ -219,6 +221,12 @@ async def decide(store: Store, task: TaskRecord, screen: Screen) -> StepResponse
     # 4. Gemini (only when nothing cheaper applies).
     if wants_screenshot(task, screen):
         return StepResponse(need_screenshot=True)
+    if task.scrolls >= SCROLL_NUDGE:
+        nudge = ("you have scrolled several times in a row: stop scrolling. If what you need isn't on this "
+                 "page (e.g. no Place order because no payment method is chosen), call hand_over_to_user and "
+                 "say what the user must do; if you're looking for an item, search with a simpler word or "
+                 "pick the closest match on screen")
+        hint = f"{hint}; {nudge}" if hint else nudge
     res = await next_actions(task, screen, hint)
     res = guard_repeats(task, res, screen)
     _remember(task, screen, res.actions, learnable=True)
@@ -247,6 +255,7 @@ def wants_screenshot(task: TaskRecord, screen: Screen) -> bool:
 MAX_REPEATS = 2
 MAX_WAITS = 5
 MAX_SCROLLS = 8  # in a row, even if the page keeps changing
+SCROLL_NUDGE = 3  # after this many, the AI is told to stop scrolling and hand over or search
 
 
 def screen_print(screen: Screen | None) -> str:

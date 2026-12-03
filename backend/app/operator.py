@@ -149,7 +149,7 @@ def task_prompt(task: TaskRecord, screen: Screen, hint: str | None) -> str:
     if task.last_failed:
         parts.append("The last action did not work. Try a different way.")
     if hint:
-        parts.append(f"Hint from a saved routine for this task: next, {hint}.")
+        parts.append(f"Hint for the next step: {hint}.")
     parts.append(f"Current screen:\n{screen.summary()}")
     return "\n\n".join(parts)
 

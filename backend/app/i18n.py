@@ -18,6 +18,7 @@ class Language:
 
 _EN = {
     "confirm_suffix": "Shall I go ahead?",
+    "declined_stop": "Okay, I stopped. Nothing was booked, ordered or sent.",
     "yes_go": "Yes, go ahead",
     "install": "I need to install {app}. I will open the Play Store; please tap Install yourself.",
     "private": "This step is private. Please do it yourself, then tap Continue.",
@@ -40,6 +41,7 @@ LANGUAGES: dict[str, Language] = {
         "Hindi (simple, everyday Hindi in Devanagari script)",
         {
             "confirm_suffix": "क्या मैं आगे बढ़ूँ?",
+            "declined_stop": "ठीक है, मैंने रोक दिया। कुछ भी बुक, ऑर्डर या भेजा नहीं गया।",
             "yes_go": "हाँ, आगे बढ़ो",
             "install": "मुझे {app} इंस्टॉल करना होगा। मैं Play Store खोलता हूँ, Install आप ख़ुद दबाइए।",
             "private": "यह कदम निजी है। कृपया इसे ख़ुद करें, फिर आगे बढ़ें दबाएँ।",
@@ -60,6 +62,7 @@ LANGUAGES: dict[str, Language] = {
         "Kannada (simple, everyday Kannada in Kannada script)",
         {
             "confirm_suffix": "ಮುಂದುವರಿಯಲೇ?",
+            "declined_stop": "ಸರಿ, ನಿಲ್ಲಿಸಿದ್ದೇನೆ. ಏನನ್ನೂ ಬುಕ್, ಆರ್ಡರ್ ಅಥವಾ ಕಳುಹಿಸಲಾಗಿಲ್ಲ.",
             "yes_go": "ಹೌದು, ಮುಂದುವರಿಸಿ",
             "install": "{app} ಇನ್‌ಸ್ಟಾಲ್ ಮಾಡಬೇಕು. ನಾನು Play Store ತೆರೆಯುತ್ತೇನೆ, Install ಅನ್ನು ನೀವೇ ಒತ್ತಿ.",
             "private": "ಈ ಹಂತ ಖಾಸಗಿ. ದಯವಿಟ್ಟು ನೀವೇ ಮಾಡಿ, ನಂತರ ಮುಂದುವರಿಸಿ ಒತ್ತಿ.",
