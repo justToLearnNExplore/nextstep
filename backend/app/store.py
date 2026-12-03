@@ -43,6 +43,7 @@ class TaskRecord(BaseModel):
     awaiting_install: str | None = None  # package the user is installing from the Play Store
     last_signature: str = ""  # previous action, to catch the agent repeating itself
     repeats: int = 0
+    scrolls: int = 0  # scrolls in a row (a long checkout page needs a few)
     cart: str = "unknown"  # shopping apps: "unknown" -> "clearing" (old items found) -> "clear"
     cart_from: int = 0  # history length when clearing began (those steps fold into one line)
     cart_turns: int = 0  # AI turns spent clearing; capped so it can never get stuck there

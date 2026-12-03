@@ -9,6 +9,7 @@ Whatever the source, every action passes the Guardian (and later the phone's Saf
 When a task succeeds, its trace becomes / reinforces a skill for next time.
 """
 
+import hashlib
 import logging
 import re
 from typing import Any
@@ -219,7 +220,7 @@ async def decide(store: Store, task: TaskRecord, screen: Screen) -> StepResponse
     if wants_screenshot(task, screen):
         return StepResponse(need_screenshot=True)
     res = await next_actions(task, screen, hint)
-    res = guard_repeats(task, res)
+    res = guard_repeats(task, res, screen)
     _remember(task, screen, res.actions, learnable=True)
     # If the AI just did what the recipe expected (same kind of action on a similar element),
     # advance the recipe so replay continues from the next step.
@@ -245,21 +246,36 @@ def wants_screenshot(task: TaskRecord, screen: Screen) -> bool:
 
 MAX_REPEATS = 2
 MAX_WAITS = 5
+MAX_SCROLLS = 8  # in a row, even if the page keeps changing
 
 
-def guard_repeats(task: TaskRecord, res: StepResponse) -> StepResponse:
+def screen_print(screen: Screen | None) -> str:
+    """What the screen shows, in short: tells a scroll that moved the page from one that didn't."""
+    if screen is None:
+        return ""
+    return hashlib.sha1("|".join(n.label() for n in screen.nodes).encode()).hexdigest()[:12]
+
+
+def guard_repeats(task: TaskRecord, res: StepResponse, screen: Screen | None = None) -> StepResponse:
     """Stops the agent from looping on the same action (e.g. reopening the same search)."""
     if res.done or not res.actions:
-        task.last_signature, task.repeats = "", 0
+        task.last_signature, task.repeats, task.scrolls = "", 0, 0
         return res
     a = res.actions[0]
-    sig = f"{a.name}:{sorted((k, str(v)) for k, v in a.args.items() if k in ('x', 'y', 'url', 'text', 'app_name'))}"
+    if a.name == "drag_and_drop":
+        # Scrolling down a long page (a checkout, to reach the total and Place order) is progress
+        # while the page keeps changing: only a scroll on the very same screen again is a repeat.
+        sig = f"drag_and_drop:{screen_print(screen)}"
+        task.scrolls += 1
+    else:
+        sig = f"{a.name}:{sorted((k, str(v)) for k, v in a.args.items() if k in ('x', 'y', 'url', 'text', 'app_name'))}"
+        task.scrolls = 0
     task.repeats = task.repeats + 1 if sig == task.last_signature else 0
     task.last_signature = sig
     # Slow splash screens: a few waits in a row are normal; other repeats mean the agent is stuck.
     limit = MAX_WAITS if a.name == "wait" else MAX_REPEATS
-    if task.repeats >= limit:
-        log.warning("task %s stopped: action repeated %d times (%s)", task.id, task.repeats + 1, a.name)
+    if task.repeats >= limit or task.scrolls > MAX_SCROLLS:
+        log.warning("task %s stopped: action repeated %d times (%s)", task.id, max(task.repeats + 1, task.scrolls), a.name)
         task.status = "failed"
         return StepResponse(done=True, message="", source="ai")
     if task.repeats == 1 and a.name != "wait":

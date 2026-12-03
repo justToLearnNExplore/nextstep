@@ -329,3 +329,25 @@ def test_book_with_cash_needs_a_yes():
     assert book.gate == Gate.CONFIRM and "S$27.30" in book.ask
     cash = classify("click", {"x": 250, "y": 820, "intent": "Choosing cash"}, s, "en", True, "grab_book_ride")
     assert cash.gate == Gate.AUTO
+
+
+def test_scrolling_a_long_checkout_is_not_a_loop():
+    """Grab Mart checkout: the total and Place order are further down. Scrolls that move the page
+    are progress; a scroll on the very same screen again is the repeat; endless scrolling stops."""
+    from app.agent_loop import MAX_SCROLLS, guard_repeats
+    from app.store import TaskRecord
+
+    t = TaskRecord(goal="g", language="en-IN", plan=TaskPlan(summary="s", steps=[], operator_goal="g"), consented=True, status="running")
+    scroll = lambda: StepResponse(actions=[GatedAction(call_id="c", name="drag_and_drop",
+                                  args={"start_x": 500, "start_y": 750, "end_x": 500, "end_y": 250}, gate=Gate.AUTO)])
+    page = lambda part: Screen(package="com.grabtaxi.passenger", width=1000, height=2000, nodes=[
+        UiNode(i=0, text=f"Checkout section {part}", b=[0, 0, 1000, 100])])
+    for part in range(3):  # three scrolls, each on a new part of the page: fine
+        assert not guard_repeats(t, scroll(), page(part)).done and not t.last_failed
+    assert not guard_repeats(t, scroll(), page(2)).done and t.last_failed  # page didn't move: try another way
+    assert guard_repeats(t, scroll(), page(2)).done  # still stuck: stop
+
+    t2 = TaskRecord(goal="g", language="en-IN", plan=TaskPlan(summary="s", steps=[], operator_goal="g"), consented=True, status="running")
+    for part in range(MAX_SCROLLS):
+        assert not guard_repeats(t2, scroll(), page(part)).done
+    assert guard_repeats(t2, scroll(), page(99)).done  # scrolling forever: stop
